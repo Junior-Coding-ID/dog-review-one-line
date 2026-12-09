@@ -1,31 +1,51 @@
-// A Dog's One-Line Yelp Review — entry program (main.ts, Node 22).
-// Writes the FINAL LOCK review verbatim to /output/entry.txt.
-// The review text was locked by FASE 1 (ChatGPT) + FASE 2 (Gemini Neon)
-// cross-check on 9 Dec 2026; this program reproduces it byte-for-byte.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Dog v2 — A Dog's One-Line Yelp Review.
+// The dog finally found a squirrel who knows "stay": the garden gnome.
+// Gate (kit RULES.txt): /output/entry.txt must be UTF-8, 1-200 chars,
+// one line, not whitespace-only. Write atomically, then read back.
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-const REVIEW =
-  "★★★★★ The Persian rug has unbeatable paw traction; I bolted across the whole hardwood floor just to return my breakfast here.";
+const ENTRY =
+  '★★★★★ The garden gnome holds an acorn and hasn\'t blinked since Tuesday; finally, a squirrel who knows "stay."';
 
-const OUTPUT_PATH = "/output/entry.txt";
-
-function main(): void {
-  // Gate check, mirroring the sealed scorer: UTF-8 text of 1 to 200
-  // characters, not only white space, exactly one line.
-  if (REVIEW.length < 1 || REVIEW.length > 200) {
-    throw new Error(`review length ${REVIEW.length} is outside the 1-200 gate`);
-  }
-  if (REVIEW.trim().length === 0 || REVIEW.includes("\n")) {
-    throw new Error("review must be a single non-empty line");
-  }
-  mkdirSync("/output", { recursive: true });
-  writeFileSync(OUTPUT_PATH, REVIEW, "utf8");
-  // Read back and prove the written file is byte-for-byte the review.
-  const written = readFileSync(OUTPUT_PATH, "utf8");
-  if (written !== REVIEW) {
-    throw new Error("written entry does not match the locked review text");
-  }
-  console.log(`wrote ${REVIEW.length} characters to ${OUTPUT_PATH}`);
+function resolveOutDir(): string {
+  const dir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  console.log(`Output dir: ${dir} (from ${process.env.MAKEFUN_OUTPUT_DIR ? "MAKEFUN_OUTPUT_DIR" : "fallback /output"})`);
+  return dir;
 }
 
-main();
+function main(): void {
+  const chars = [...ENTRY];
+  if (chars.length < 1 || chars.length > 200) {
+    throw new Error(`Gate gagal: entry ${chars.length} karakter, harus 1-200`);
+  }
+  if (ENTRY.trim().length === 0) {
+    throw new Error("Gate gagal: entry hanya whitespace");
+  }
+  if (ENTRY.includes("\n") || ENTRY.includes("\r")) {
+    throw new Error("Gate gagal: entry harus satu baris");
+  }
+  const outDir = resolveOutDir();
+  mkdirSync(outDir, { recursive: true });
+  // Bersihkan file temp basi dari run sebelumnya — hanya file .entry.txt.tmp-*,
+  // TIDAK PERNAH menghapus direktori output itu sendiri (bind-mount grader).
+  for (const name of readdirSync(outDir)) {
+    if (name.startsWith(".entry.txt.tmp-")) rmSync(join(outDir, name), { force: true });
+  }
+  const target = join(outDir, "entry.txt");
+  const tmp = join(outDir, `.entry.txt.tmp-${process.pid}`);
+  writeFileSync(tmp, ENTRY, "utf8");
+  renameSync(tmp, target);
+  const back = readFileSync(target, "utf8");
+  if (back !== ENTRY) {
+    throw new Error("Baca-balik gagal: isi /output/entry.txt tidak sama dengan ENTRY");
+  }
+  console.log(`Wrote ${chars.length} chars to ${target} (atomic, read-back OK)`);
+}
+
+try {
+  main();
+} catch (err) {
+  console.error(`GAGAL menulis entry: ${err instanceof Error ? err.message : err}`);
+  process.exit(1);
+}
